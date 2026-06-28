@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blaze OS - Security Alert</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #1a1a1a;
+            color: #fff;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+        .alert {
+            background: linear-gradient(135deg, #ff6b6b, #ff5252);
+            padding: 40px;
+            border-radius: 16px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 10px 30px rgba(255, 107, 107, 0.3);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.02); }
+        }
+        h1 { margin: 0 0 20px 0; font-size: 28px; }
+        p { line-height: 1.6; margin: 15px 0; }
+        .severity {
+            background: rgba(0,0,0,0.3);
+            padding: 8px 16px;
+            border-radius: 20px;
+            display: inline-block;
+            margin: 10px 0;
+            font-weight: 600;
+        }
+        .fix {
+            background: #2a2a2a;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border-left: 4px solid #ff6b6b;
+        }
+        .fix h3 { margin: 0 0 10px 0; color: #ff6b6b; }
+        code {
+            background: rgba(255,255,255,0.1);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Monaco', monospace;
+        }
+        .btn {
+            background: #fff;
+            color: #ff5252;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.3s ease;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(255,255,255,0.2); }
+    </style>
+</head>
+<body>
+    <div class="alert">
+        <h1>🚨 Security Alert Detected</h1>
+        <div class="severity">CRITICAL SECURITY VULNERABILITY</div>
+        <p><strong>Issue:</strong> This Blaze OS project contains multiple security vulnerabilities that must be addressed before public release.</p>
+        <p><strong>Affected Files:</strong></p>
+        <ul>
+            <li><code>apps.js</code> - Potential XSS vulnerabilities in markdown and code editors</li>
+            <li><code>shell.js</code> - DOM manipulation and event handling issues</li>
+            <li><code>core.js</code> - File system operations with potential path traversal</li>
+        </ul>
+
+        <div class="fix">
+            <h3>📋 Security Fixes Required:</h3>
+            <ol>
+                <li><strong>XSS Vulnerabilities:</strong> Escape user input in markdown and code editors</li>
+                <li><strong>Path Traversal:</strong> Validate and sanitize file paths in file operations</li>
+                <li><strong>Event Handling:</strong> Implement proper event delegation and prevent default</li>
+                <li><strong>CORS Issues:</strong> External web content loading needs security headers</li>
+            </ol>
+        </div>
+
+        <p><strong>Recommendation:</strong> Address these security issues before deploying to production or sharing publicly.</p>
+
+        <button class="btn" onclick="window.location.reload();">Refresh Page</button>
+    </div>
+</body>
+</html>
