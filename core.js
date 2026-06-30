@@ -7,6 +7,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const esc = s => s?.replace?.(/&/g,'&').replace(/</g,'<').replace(/>/g,'>').replace(/"/g,'"').replace(/'/g,'&#39;') ?? '';
 
 /* ---------- ICON LIBRARY (inline SVG, gradient app icons) ---------- */
 const ICONS = {
@@ -179,15 +180,17 @@ function fsCreate(parent, name, node) {
   node.modified = Date.now();
   Persist.saveFS(); return path;
 }
-function fsDelete(path) {
+function fsDelete(path, _skipUndo) {
   const parent = fsParent(path), name = path.split('/').pop();
   if (!FS[parent]) return;
-  // snapshot for undo
-  const snap = { path, parent, name, node: FS[path] ? JSON.parse(JSON.stringify(FS[path])) : null };
-  if (FS[path]?.type === 'dir') { snap.children = {}; Object.keys(FS).filter(k => k.startsWith(path + '/')).forEach(k => { snap.children[k] = JSON.parse(JSON.stringify(FS[k])); }); }
-  UndoStack.push({ type: 'delete', ...snap });
-  // recurse for dirs
-  if (FS[path]?.type === 'dir') fsList(path).forEach(c => fsDelete(c.path));
+  // snapshot for undo (only at top level; recursive calls are covered by the parent snapshot)
+  if (!_skipUndo) {
+    const snap = { path, parent, name, node: FS[path] ? JSON.parse(JSON.stringify(FS[path])) : null };
+    if (FS[path]?.type === 'dir') { snap.children = {}; Object.keys(FS).filter(k => k.startsWith(path + '/')).forEach(k => { snap.children[k] = JSON.parse(JSON.stringify(FS[k])); }); }
+    UndoStack.push({ type: 'delete', ...snap });
+  }
+  // recurse for dirs (children are already snapshotted above)
+  if (FS[path]?.type === 'dir') fsList(path).forEach(c => fsDelete(c.path, true));
   FS[parent].children = FS[parent].children.filter(n => n !== name);
   delete FS[path];
   Persist.saveFS();
@@ -202,6 +205,8 @@ function fsTrash(path) {
   // move the node and its subtree to /Trash
   fsMoveSubtree(path, trashPath);
   FS[parent].children = FS[parent].children.filter(n => n !== name);
+  // record original parent so fsRestore can put the file back
+  if (FS[trashPath]) FS[trashPath]._originalParent = parent;
   Persist.saveFS();
 }
 function fsEmptyTrash() {
@@ -209,7 +214,7 @@ function fsEmptyTrash() {
   // delete all items in Trash
   [...FS['/Trash'].children].forEach(name => {
     const p = '/Trash/' + name;
-    if (FS[p]?.type === 'dir') fsList(p).forEach(c => fsDelete(c.path));
+    if (FS[p]?.type === 'dir') fsList(p).forEach(c => fsDelete(c.path, true));
     delete FS[p];
   });
   FS['/Trash'].children = [];
@@ -217,12 +222,14 @@ function fsEmptyTrash() {
 }
 function fsRestore(path) {
   if (!FS[path]) return;
+  const node = FS[path];
   const name = path.split('/').pop();
-  // determine original parent from Trash
-  const parent = '/Users/blaze';
+  // use recorded original parent if available, otherwise fall back to home
+  const parent = (node._originalParent && FS[node._originalParent]?.type === 'dir') ? node._originalParent : '/Users/blaze';
   const uniq = fsUnique(parent, name);
   const newPath = parent === '/' ? '/' + uniq : parent + '/' + uniq;
   fsMoveSubtree(path, newPath);
+  delete FS[newPath]._originalParent;
   FS['/Trash'].children = FS['/Trash'].children.filter(n => n !== name);
   Persist.saveFS();
   return newPath;
@@ -247,7 +254,7 @@ function fsMove(path, destParent) {
   const newPath = destParent === '/' ? '/' + uniq : destParent + '/' + uniq;
   fsMoveSubtree(path, newPath);
   FS[parent].children = (FS[parent].children || []).filter(n => n !== name);
-  FS[destParent].children.push(uniq);
+  if (!FS[destParent].children.includes(uniq)) FS[destParent].children.push(uniq);
   if (FS[newPath]) FS[newPath].modified = Date.now();
   UndoStack.push({ type: 'move', oldPath: path, newPath, oldParent: parent });
   Persist.saveFS(); return newPath;
@@ -268,8 +275,16 @@ const UndoStack = {
     } else if (op.type === 'rename') {
       const restorePath = op.parent === '/' ? '/' + op.oldName : op.parent + '/' + op.oldName;
       fsMoveSubtree(op.newPath, restorePath);
+      // undo the parent.children rename: swap new name back to old name
+      const p = FS[op.parent];
+      if (p) { const newName = op.newPath.split('/').pop(); p.children = p.children.map(n => n === newName ? op.oldName : n); }
     } else if (op.type === 'move') {
-      fsMoveSubtree(op.newPath, op.oldParent);
+      fsMoveSubtree(op.newPath, op.oldPath);
+      // undo the parent.children move: re-add to old parent, remove from new parent
+      const newParent = fsParent(op.newPath), oldParent = fsParent(op.oldPath);
+      const movedName = op.oldPath.split('/').pop(), destName = op.newPath.split('/').pop();
+      if (FS[newParent]) FS[newParent].children = FS[newParent].children.filter(n => n !== destName);
+      if (FS[oldParent] && !FS[oldParent].children.includes(movedName)) FS[oldParent].children.push(movedName);
     }
     Persist.saveFS();
     notify('Undo', 'Last action undone.', 'settings');
@@ -284,9 +299,9 @@ function fsCopy(path, destParent) {
   const keys = Object.keys(FS).filter(k => k === path || k.startsWith(path + '/'));
   keys.sort().forEach(k => {
     const nk = newPath + k.slice(path.length);
-    FS[nk] = JSON.parse(JSON.stringify(FS[k]));
+    if (!FS[nk]) FS[nk] = JSON.parse(JSON.stringify(FS[k]));
   });
-  FS[destParent].children.push(uniq);
+  if (!FS[destParent].children.includes(uniq)) FS[destParent].children.push(uniq);
   Persist.saveFS();
   return newPath;
 }
@@ -305,7 +320,7 @@ const WM = {
     if (!app) return;
     // singleton apps: focus existing
     if (app.singleton) {
-      for (const w of this.wins.values()) if (w.appId === appId) { this.focus(w.id); return w; }
+      for (const w of this.wins.values()) if (w._obj.appId === appId) { this.focus(w._obj.id); return w._obj; }
     }
     const id = 'win-' + Math.round(performance.now()) + '-' + this.z;
     const w = el('div', 'window');
@@ -499,6 +514,7 @@ const WM = {
       const rest = [...this.wins.values()].filter(x => !x._obj.minimized && x._obj.spaceId === ((typeof Spaces !== 'undefined' && Spaces) ? Spaces.current : 0)).sort((a, b) => b.style.zIndex - a.style.zIndex)[0];
       if (rest) this.focus(rest.dataset.id);
     }
+    Persist.saveSession();
   },
   restore(id) {
     const w = this.wins.get(id); if (!w) return;

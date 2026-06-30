@@ -18,6 +18,7 @@ const STORE = {
   accent: '#0a84ff',
   fileTypes: { '.jpg': 'preview', '.jpeg': 'preview', '.png': 'preview', '.md': 'markdown', '.js': 'code', '.json': 'code', '.css': 'code', '.html': 'code', '.ts': 'code', '.py': 'code' },
   lockPassword: '',
+  brightness: 90,
 };
 
 /* ============================================================
@@ -288,17 +289,17 @@ APPS.preview = {
     const applyScale = () => { img.style.transform = `scale(${scale})`; zoomLabel.textContent = Math.round(scale * 100) + '%'; };
 
     // controls: zoom out, zoom label, zoom in, fit
-    toolbar.innerHTML = `<div class="iconbtn" id="prev-zoom-out" title="Zoom Out">${LI.plus}</div>`;
-    toolbar.appendChild(zoomLabel);
-    toolbar.innerHTML += `<div class="iconbtn" id="prev-zoom-in" title="Zoom In">${LI.plus}</div><div class="iconbtn" id="prev-fit" title="Fit to Window" style="margin-left:4px">${ICONS.desktop}</div>`;
-    const bodyEl = el('div', 'prev-body');
+    const zoomOut = el('div', 'iconbtn'); zoomOut.title = 'Zoom Out'; zoomOut.innerHTML = LI.plus;
+    const zoomIn = el('div', 'iconbtn'); zoomIn.title = 'Zoom In'; zoomIn.innerHTML = LI.plus;
+    const fitBtn = el('div', 'iconbtn'); fitBtn.title = 'Fit to Window'; fitBtn.style.marginLeft = '4px'; fitBtn.innerHTML = ICONS.desktop;
+    toolbar.append(zoomOut, zoomLabel, zoomIn, fitBtn);    const bodyEl = el('div', 'prev-body');
     bodyEl.style.cssText = 'flex:1;display:flex;align-items:center;justify-content:center;overflow:auto;cursor:grab';
     bodyEl.appendChild(img);
 
     // zoom controls
-    $('#prev-zoom-in', toolbar).onclick = () => { scale = Math.min(scale + 0.25, 4); applyScale(); };
-    $('#prev-zoom-out', toolbar).onclick = () => { scale = Math.max(scale - 0.25, 0.25); applyScale(); };
-    $('#prev-fit', toolbar).onclick = () => { scale = 1; applyScale(); };
+    zoomIn.onclick = () => { scale = Math.min(scale + 0.25, 4); applyScale(); };
+    zoomOut.onclick = () => { scale = Math.max(scale - 0.25, 0.25); applyScale(); };
+    fitBtn.onclick = () => { scale = 1; applyScale(); };
 
     // scroll to zoom
     bodyEl.addEventListener('wheel', e => {
@@ -513,9 +514,9 @@ APPS.calculator = {
     calc.append(disp, grid);
     body.appendChild(calc);
     let cur = '0', prev = null, op = null, fresh = true;
-    const fmt = n => { if (n === Infinity || isNaN(n)) return 'Error'; let s = parseFloat(n.toPrecision(12)).toString(); return s; };
-    const upd = () => { let d = cur; if (d.length > 9 && !isNaN(+d)) d = (+d).toExponential(4); disp.textContent = d; disp.style.fontSize = d.length > 7 ? '34px' : d.length > 5 ? '44px' : '52px'; };
-    const calcOp = () => { const a = parseFloat(prev), b = parseFloat(cur); return op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : op === '÷' ? a / b : b; };
+    const fmt = n => { if (n === Infinity || n === -Infinity || isNaN(n)) return 'Error'; let s = parseFloat(n.toPrecision(12)).toString(); return s; };
+    const upd = () => { let d = cur; if (d === 'Error') { disp.textContent = 'Error'; disp.style.fontSize = '44px'; return; } if (d.length > 9 && !isNaN(+d)) d = (+d).toExponential(4); disp.textContent = d; disp.style.fontSize = d.length > 7 ? '34px' : d.length > 5 ? '44px' : '52px'; };
+    const calcOp = () => { const a = parseFloat(prev), b = parseFloat(cur); if (op === '÷' && b === 0) return null; return op === '+' ? a + b : op === '−' ? a - b : op === '×' ? a * b : op === '÷' ? a / b : b; };
     const buttons = [
       ['AC', 'fn'], ['±', 'fn'], ['%', 'fn'], ['÷', 'op'],
       ['7', ''], ['8', ''], ['9', ''], ['×', 'op'],
@@ -532,8 +533,8 @@ APPS.calculator = {
         else if (label === 'AC') { cur = '0'; prev = null; op = null; fresh = true; }
         else if (label === '±') cur = fmt(parseFloat(cur) * -1);
         else if (label === '%') cur = fmt(parseFloat(cur) / 100);
-        else if (['+', '−', '×', '÷'].includes(label)) { if (op && !fresh) { cur = fmt(calcOp()); } prev = cur; op = label; fresh = true; b.classList.add('active'); }
-        else if (label === '=') { if (op) { cur = fmt(calcOp()); op = null; prev = null; fresh = true; } }
+        else if (['+', '−', '×', '÷'].includes(label)) { if (op && !fresh) { const r = calcOp(); if (r === null) { cur = 'Error'; prev = null; op = null; fresh = true; upd(); return; } cur = fmt(r); } prev = cur; op = label; fresh = true; b.classList.add('active'); }
+        else if (label === '=') { if (op) { const r = calcOp(); if (r === null) { cur = 'Error'; } else { cur = fmt(r); } op = null; prev = null; fresh = true; } }
         upd();
       };
       grid.appendChild(b);
@@ -929,7 +930,8 @@ APPS.browser = {
     const loadExternal = (url, container) => {
       container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--text-faint)">Loading...</div>';
       const fetchUrl = url.startsWith('http') ? url : 'https://' + url;
-      fetch(fetchUrl, { mode: 'cors' })
+      const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(fetchUrl);
+      fetch(proxyUrl, { mode: 'cors' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
         .then(html => {
           const safe = html.replace(/<script[\s\S]*?<\/script>/gi, '<!-- script removed -->')
@@ -1063,11 +1065,11 @@ APPS.calendar = {
       const overlay = el('div', 'cal-overlay');
       overlay.innerHTML = `<div class="cal-modal">
         <div class="cal-modal-title">${ev.allDay ? 'All-day Event' : ev.time || 'Event'}</div>
-        <input id="cal-edit-title" value="${ev.title}" style="padding:8px 12px;border-radius:8px;background:var(--input-bg);color:var(--text);border:1px solid var(--divider);font-size:14px" />
+        <input id="cal-edit-title" value="${esc(ev.title)}" style="padding:8px 12px;border-radius:8px;background:var(--input-bg);color:var(--text);border:1px solid var(--divider);font-size:14px" />
         <div style="display:flex;gap:8px;align-items:center">
           <label style="font-size:13px;color:var(--text-dim)">Date:</label>
-          <input id="cal-edit-date" type="date" value="${ev.date}" style="padding:6px 10px;border-radius:6px;background:var(--input-bg);color:var(--text);border:1px solid var(--divider);font-size:13px" />
-          ${!ev.allDay ? `<label style="font-size:13px;color:var(--text-dim)">Time:</label><input id="cal-edit-time" type="time" value="${ev.time}" style="padding:6px 10px;border-radius:6px;background:var(--input-bg);color:var(--text);border:1px solid var(--divider);font-size:13px" />` : ''}
+          <input id="cal-edit-date" type="date" value="${esc(ev.date)}" style="padding:6px 10px;border-radius:6px;background:var(--input-bg);color:var(--text);border:1px solid var(--divider);font-size:13px" />
+          ${!ev.allDay ? `<label style="font-size:13px;color:var(--text-dim)">Time:</label><input id="cal-edit-time" type="time" value="${esc(ev.time)}" style="padding:6px 10px;border-radius:6px;background:var(--input-bg);color:var(--text);border:1px solid var(--divider);font-size:13px" />` : ''}
         </div>
         <label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text-dim)">
           <input type="checkbox" id="cal-edit-allday" ${ev.allDay ? 'checked' : ''} /> All day
@@ -1143,6 +1145,7 @@ APPS.photos = {
 
     // Load albums from STORE
     if (!STORE.photoAlbums) STORE.photoAlbums = [];
+    if (!STORE.photoAlbumData) STORE.photoAlbumData = {};
     if (!STORE.photoFavorites) STORE.photoFavorites = [];
     let albums = STORE.photoAlbums;
     let favorites = STORE.photoFavorites;
@@ -1382,19 +1385,19 @@ APPS.photos = {
       const closeBtn = el('div');
       closeBtn.style.cssText = 'font-size:20px;cursor:default;padding:8px 16px;color:rgba(255,255,255,0.5)';
       closeBtn.textContent = '✕';
-      closeBtn.onclick = () => overlay.remove();
+      closeBtn.onclick = () => { document.removeEventListener('keydown', onKey); overlay.remove(); };
 
       controls.append(prevBtn, favBtn, delBtn, nextBtn);
 
       overlay.append(img, info, controls);
-      overlay.onclick = e => { if (e.target === overlay) overlay.remove(); };
+      overlay.onclick = e => { if (e.target === overlay) { document.removeEventListener('keydown', onKey); overlay.remove(); } };
       document.body.appendChild(overlay);
 
       // Keyboard nav
       const onKey = e => {
         if (e.key === 'Escape') { overlay.remove(); document.removeEventListener('keydown', onKey); }
-        else if (e.key === 'ArrowLeft') { const prev = visible[(idx - 1 + visible.length) % visible.length]; openViewer(prev); overlay.remove(); }
-        else if (e.key === 'ArrowRight') { const next = visible[(idx + 1) % visible.length]; openViewer(next); overlay.remove(); }
+        else if (e.key === 'ArrowLeft') { const prev = visible[(idx - 1 + visible.length) % visible.length]; document.removeEventListener('keydown', onKey); openViewer(prev); overlay.remove(); }
+        else if (e.key === 'ArrowRight') { const next = visible[(idx + 1) % visible.length]; document.removeEventListener('keydown', onKey); openViewer(next); overlay.remove(); }
         else if (e.key === 'Delete') { delBtn.onclick(); }
       };
       document.addEventListener('keydown', onKey);
@@ -1522,10 +1525,10 @@ APPS.music = {
     const toggle = () => {
       playing = !playing; drawNow();
       if (playing) {
-        startAudio(); timer = setInterval(() => { prog += 0.5; if (prog >= 100) {
+        startAudio(); clearInterval(timer); timer = setInterval(() => { prog += 0.5; if (prog >= 100) {
           if (repeatMode === 2) { prog = 0; } // repeat one
-          else if (repeatMode === 1) { nextTrack(); startAudio(); return; }
-          else if (idx < tracks.length - 1 || shuffleOn) { nextTrack(); startAudio(); return; }
+          else if (repeatMode === 1) { clearInterval(timer); nextTrack(); startAudio(); return; }
+          else if (idx < tracks.length - 1 || shuffleOn) { clearInterval(timer); nextTrack(); startAudio(); return; }
           else { playing = false; clearInterval(timer); drawNow(); return; }
           prog = 0; startAudio();
         } const f = $('.music-prog-fill', now); if (f) f.style.width = prog + '%'; }, 200);

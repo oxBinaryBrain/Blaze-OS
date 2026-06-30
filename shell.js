@@ -326,7 +326,7 @@ const Spotlight = {
       if (catName !== lastCat) { this.list.appendChild(el('div', 'sl-cat', catName)); lastCat = catName; }
       const row = el('div', 'sl-row' + (i === this.sel ? ' sel' : ''));
       row.dataset.i = i;
-      row.innerHTML = `<div class="sl-ic">${r.icon}</div><div class="sl-txt"><div class="sl-title">${r.title}</div><div class="sl-sub">${r.sub}</div></div>`;
+      row.innerHTML = `<div class="sl-ic">${r.icon}</div><div class="sl-txt"><div class="sl-title">${esc(r.title)}</div><div class="sl-sub">${esc(r.sub)}</div></div>`;
       row.onclick = () => this.activate(r);
       row.onmouseenter = () => { this.sel = i; this.highlight(); };
       this.list.appendChild(row);
@@ -379,11 +379,12 @@ const ControlCenter = {
       t.style.flexDirection = 'column'; t.style.alignItems = 'stretch'; t.style.gap = '8px';
       t.innerHTML = `<div class="cc-slider-label">${icon} ${label}</div>`;
       const s = el('input'); s.type = 'range'; s.min = 0; s.max = 100; s.value = val; s.className = 'cc-slider';
-      if (label === 'Display') s.oninput = () => { document.documentElement.style.filter = `brightness(${0.5 + s.value / 100})`; };
+      if (label === 'Display') s.oninput = () => { STORE.brightness = +s.value; document.documentElement.style.filter = `brightness(${0.5 + s.value / 100})`; Persist._debounced(); };
+      if (label === 'Sound') s.oninput = () => { Sound.volume = s.value / 100; Persist._debounced(); };
       t.appendChild(s); return t;
     };
-    this.el.appendChild(mk('Display', '🔆', 90));
-    this.el.appendChild(mk('Sound', '🔊', 65));
+    this.el.appendChild(mk('Display', '🔆', STORE.brightness ?? 90));
+    this.el.appendChild(mk('Sound', '🔊', Math.round(Sound.volume * 100)));
   }
 };
 

@@ -72,6 +72,7 @@ const Shell = {
     setWallpaper(STORE.wallpaper);
     setAccent(STORE.accent);
     document.documentElement.dataset.theme = STORE.theme;
+    if (STORE.brightness && STORE.brightness !== 90) document.documentElement.style.filter = `brightness(${0.5 + STORE.brightness / 100})`;
     renderDesktopIcons();
     Menu.setApp(APPS.finder);
     this.wireShortcuts();
@@ -130,12 +131,12 @@ const Shell = {
       // Ctrl+Shift+Up/Down → snap window to half-screen (left/right)
       if (e.ctrlKey && e.shiftKey && e.key === 'ArrowUp') {
         e.preventDefault();
-        if (WM.focused) { WM.snap(WM.focused, 'left'); }
+        if (WM.focused) { const w = WM.wins.get(WM.focused); if (w) WM._applySnap(w._obj, 'left'); }
         return;
       }
       if (e.ctrlKey && e.shiftKey && e.key === 'ArrowDown') {
         e.preventDefault();
-        if (WM.focused) { WM.snap(WM.focused, 'right'); }
+        if (WM.focused) { const w = WM.wins.get(WM.focused); if (w) WM._applySnap(w._obj, 'right'); }
         return;
       }
       // Cmd/Ctrl + W -> close focused
@@ -152,8 +153,9 @@ const Shell = {
         if (WM.focused) { e.preventDefault(); const app = WM.wins.get(WM.focused)._obj.appId; WM.byApp(app).forEach(o => WM.close(o.id)); }
         return;
       }
-      // Cmd/Ctrl + Z -> undo
+      // Cmd/Ctrl + Z -> undo in Finder/text editors; skip if user is typing in an input
       if (meta && (e.key === 'z' || e.key === 'Z')) {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
         e.preventDefault(); UndoStack.undo(); return;
       }
       // Mission Control: F3 or Ctrl+Up

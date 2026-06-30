@@ -59,9 +59,9 @@ const Persist = {
   save() {
     try {
       const data = {
-        store: { notes: STORE.notes, notesSeq: STORE.notesSeq, wallpaper: STORE.wallpaper, theme: STORE.theme, accent: STORE.accent, lockPassword: STORE.lockPassword },
+        store: { notes: STORE.notes, notesSeq: STORE.notesSeq, wallpaper: STORE.wallpaper, theme: STORE.theme, accent: STORE.accent, lockPassword: STORE.lockPassword, brightness: STORE.brightness, fileTypes: STORE.fileTypes, photoFavorites: STORE.photoFavorites, photoAlbums: STORE.photoAlbums, photoAlbumData: STORE.photoAlbumData, bookmarks: STORE.bookmarks, calendarEvents: STORE.calendarEvents, eventSeq: STORE.eventSeq, alarms: STORE.alarms, mailInbox: STORE.mailInbox, mailSent: STORE.mailSent, mailTrash: STORE.mailTrash, mailDrafts: STORE.mailDrafts, mailSeq: STORE.mailSeq },
         fs: this._serializeFS(),
-        dock: Dock.opts,
+        dock: { opts: Dock.opts, items: Dock.items },
         sound: { enabled: Sound.enabled, volume: Sound.volume },
         spaces: { count: Spaces.count, current: Spaces.current },
         session: this._session,
@@ -77,8 +77,17 @@ const Persist = {
     this._st = setTimeout(() => {
       this._session = [...WM.wins.values()].map(w => {
         const o = w._obj;
+        // for maximized windows, store the pre-maximize dimensions from o.prev
+        let ww, wh;
+        if (o.maximized && o.prev) {
+          ww = parseFloat(o.prev.width); wh = parseFloat(o.prev.height);
+        } else {
+          ww = parseFloat(w.style.width); wh = parseFloat(w.style.height);
+          // fall back to rendered size if style had non-px values (e.g. snapped)
+          if (isNaN(ww) || isNaN(wh)) { ww = w.offsetWidth; wh = w.offsetHeight; }
+        }
         return { appId: o.appId, spaceId: o.spaceId, minimized: o.minimized, maximized: o.maximized, snapped: o.snapped,
-          x: parseFloat(w.style.left), y: parseFloat(w.style.top), w: w.offsetWidth, h: w.offsetHeight };
+          x: parseFloat(w.style.left), y: parseFloat(w.style.top), w: ww || 720, h: wh || 480 };
       }).filter(s => !['launchpad'].includes(s.appId));
       this._debounced();
     }, 500);
@@ -96,7 +105,12 @@ const Persist = {
     if (data) {
       if (data.store) Object.assign(STORE, data.store);
       if (data.fs) { for (const k in FS) delete FS[k]; Object.assign(FS, data.fs); }
-      if (data.dock) Object.assign(Dock.opts, data.dock);
+      if (data.dock) {
+        if (data.dock.opts) Object.assign(Dock.opts, data.dock.opts);
+        if (data.dock.items) Dock.items = data.dock.items;
+        // legacy: data.dock was just opts object
+        else if (!data.dock.opts) Object.assign(Dock.opts, data.dock);
+      }
       if (data.sound) { Sound.enabled = data.sound.enabled; Sound.volume = data.sound.volume; }
       if (data.spaces) {
         const sp = typeof data.spaces === 'number' ? { count: data.spaces, current: 0 } : data.spaces;
